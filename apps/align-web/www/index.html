@@ -1,0 +1,128 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-only
+     Align in Playground (patches/pluraleyes.yaml in github.com/daijro/openplayground): the page over Align's engine. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Align</title>
+    <link rel="stylesheet" href="app.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <header class="toolbar">
+        <div class="menu-host">
+          <button id="add" class="icon" title="Add media (Ctrl+O)" aria-haspopup="menu">
+            <svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10" /></svg>
+          </button>
+          <div id="addMenu" class="menu" role="menu" hidden>
+            <button role="menuitem" data-add="files">From Files…</button>
+            <button role="menuitem" data-add="workspace-folder" data-workspace>Folder from Files…</button>
+            <button role="menuitem" data-add="result" data-workspace>Open saved result…</button>
+            <button role="menuitem" data-add="computer">From this computer…</button>
+            <button role="menuitem" data-add="folder">A folder from this computer…</button>
+          </div>
+        </div>
+        <button id="clear" class="icon" title="Remove all media">
+          <svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5" /></svg>
+        </button>
+        <h1 id="title">Sources</h1>
+        <div class="spacer"><button id="sync" class="link" disabled title="Synchronize (Ctrl+R)">Synchronize</button></div>
+        <label class="quality"
+          >Quality:
+          <select id="quality" title="How much analysis to do: higher takes longer">
+            <option value="fast">Fast</option>
+            <option value="balanced" selected>Balanced</option>
+            <option value="thorough">Thorough</option>
+            <option value="deep">Deep</option>
+            <option value="exhaustive">Exhaustive</option>
+          </select>
+        </label>
+        <button id="saveResult" data-workspace disabled title="Save result (Ctrl+S)">Save Result</button>
+        <button id="saveResultAs" data-workspace disabled title="Save result as (Ctrl+Shift+S)">Save As</button>
+        <button id="export" class="primary" disabled title="Export (Ctrl+E)">Export</button>
+      </header>
+
+      <main id="main">
+        <section id="empty" class="empty">
+          <img src="icon.png" alt="" width="96" height="96" />
+          <h2>Drop in the whole shoot.</h2>
+          <p>Cameras and audio recorders, files or folders. Align matches them by sound and timecode on one timeline.</p>
+          <div class="row">
+            <button class="primary" data-add="files">Add from Files…</button>
+            <button data-add="computer">From this computer…</button>
+            <button data-add="folder">A folder…</button>
+          </div>
+        </section>
+        <section id="sources" class="sources" hidden></section>
+        <section id="timeline" class="timeline" hidden>
+          <div id="scroller" class="scroller">
+            <div id="ruler" class="ruler"></div>
+            <div id="lanes" class="lanes"></div>
+          </div>
+        </section>
+        <div id="dropHint" class="drop-hint" hidden>Drop to add</div>
+      </main>
+
+      <footer class="status">
+        <span id="warn" class="warn" hidden>⚠</span>
+        <span id="status" role="status">Add your recordings to begin.</span>
+        <progress id="progress" hidden></progress>
+        <span class="spacer"></span>
+        <a class="source-link" data-workspace href="../legal/align-browser-source.tar.gz" download>Source</a>
+        <div class="zoom" id="zoomBox" hidden>
+          <span class="dot small"></span>
+          <input id="zoom" type="range" min="1" max="40" step="0.1" value="1" aria-label="Zoom" />
+          <span class="dot"></span>
+          <span id="zoomPct">100%</span>
+        </div>
+      </footer>
+    </div>
+
+    <dialog id="filesDialog" class="sheet">
+      <form method="dialog">
+        <h2>Add from Files</h2>
+        <p class="hint">Choose recordings in this folder. Each subfolder keeps its own lanes.</p>
+        <div id="filesList" class="files-list"></div>
+        <div class="actions">
+          <button type="button" id="filesAll" class="link">Select all</button>
+          <span class="spacer"></span>
+          <button value="">Cancel</button>
+          <button value="add" class="primary">Add</button>
+        </div>
+      </form>
+    </dialog>
+
+    <dialog id="exportDialog" class="sheet">
+      <form method="dialog">
+        <h2>Export</h2>
+        <fieldset>
+          <legend>Timelines for</legend>
+          <label><input type="checkbox" name="premiereXML" checked /> Adobe Premiere Pro <small>FCP 7 XML</small></label>
+          <label><input type="checkbox" name="resolveXML" checked /> DaVinci Resolve <small>XML</small></label>
+          <label><input type="checkbox" name="resolveOTIO" checked /> DaVinci Resolve <small>OpenTimelineIO and import script</small></label>
+          <label><input type="checkbox" name="finalCutProXML" checked /> Final Cut Pro <small>FCPXML, timeline and multicam</small></label>
+        </fieldset>
+        <fieldset>
+          <legend>Options</legend>
+          <label><input type="checkbox" name="drift" checked /> Correct clock drift <small>renders corrected audio for recorders whose clock runs off</small></label>
+          <label><input type="checkbox" name="removeUnmatched" /> Leave out clips that didn't match</label>
+        </fieldset>
+        <label class="field"
+          >Media folder on your computer
+          <input name="mediaFolder" placeholder="/Users/you/Shoot  or  D:\Shoot" spellcheck="false" />
+          <small>Use the same folder layout on your editing computer. Extract the ZIP into that folder. You can also relink the recordings in your editor.</small>
+        </label>
+        <div class="actions">
+          <span class="spacer"></span>
+          <button value="">Cancel</button>
+          <button value="export" class="primary">Export…</button>
+        </div>
+      </form>
+    </dialog>
+
+    <input id="pickFiles" type="file" multiple hidden accept=".mov,.mp4,.m4v,.wav,.wave,.bwf,.aif,.aiff,.aifc,.mp3,.m4a,.aac,.caf" />
+    <input id="pickFolder" type="file" webkitdirectory hidden />
+  </body>
+</html>

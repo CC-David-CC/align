@@ -405,8 +405,9 @@ fn export_prepared_internal(
         .jobs
         .iter()
         .partition(|job| matches!(job.kind, AudioJobKind::Drift { .. }));
+    let batch_size = if cfg!(target_arch = "wasm32") { 1 } else { 2 };
     for phase in [drift, stems] {
-        for pair in phase.chunks(2) {
+        for pair in phase.chunks(batch_size) {
             check_cancel(cancel)?;
             for job in pair {
                 progress.report(&job.media, ExportJobKind::Audio);

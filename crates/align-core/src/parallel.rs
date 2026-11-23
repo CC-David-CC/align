@@ -23,7 +23,12 @@ where
     if n == 0 {
         return Vec::new();
     }
-    let workers = limit.max(1).min(n);
+    // A browser WASI worker runs the pipeline on one thread.
+    let workers = if cfg!(target_arch = "wasm32") {
+        1
+    } else {
+        limit.max(1).min(n)
+    };
     if workers == 1 {
         return items.iter().map(f).collect();
     }

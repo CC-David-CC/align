@@ -110,10 +110,27 @@ pub fn refine_forest(
     use std::sync::{Mutex, mpsc};
     let (send, receive) = mpsc::channel::<(&PairwiseMatch, mpsc::Sender<Option<PairwiseMatch>>)>();
     let receive = Mutex::new(receive);
+    let skip = |job: &PairwiseMatch, components: &mut FineDisjointSet| {
+        cancel.load(Ordering::Relaxed)
+            || (job.confidence < WEAK_CYCLE_CONFIDENCE
+                && components.connected(&job.left, &job.right))
+    };
+    let refine_job = |candidate: &PairwiseMatch| {
+        refine(
+            candidate,
+            match_policy.minimum_confidence(&candidate.left, &candidate.right),
+            durations,
+            sources,
+            provider,
+        )
+    };
+    let single_thread = cfg!(target_arch = "wasm32");
     std::thread::scope(|scope| {
         let send = send;
-        for _ in 0..workers {
+        let background_workers = if single_thread { 0 } else { workers };
+        for _ in 0..background_workers {
             let receive = &receive;
+            let refine_job = &refine_job;
             // Workers share a queue but release its lock before decoding.
             scope.spawn(move || {
                 loop {
@@ -122,13 +139,7 @@ pub fn refine_forest(
                     let result = if cancel.load(Ordering::Relaxed) {
                         None
                     } else {
-                        refine(
-                            candidate,
-                            match_policy.minimum_confidence(&candidate.left, &candidate.right),
-                            durations,
-                            sources,
-                            provider,
-                        )
+                        refine_job(candidate)
                     };
                     let _ = reply.send(result);
                 }
@@ -137,21 +148,26 @@ pub fn refine_forest(
         let mut next = 0;
         let mut pending = std::collections::VecDeque::new();
         for (index, &candidate) in usable.iter().enumerate() {
-            while next < total && pending.len() < lookahead {
-                let job = usable[next];
-                let skip = cancel.load(Ordering::Relaxed)
-                    || (job.confidence < WEAK_CYCLE_CONFIDENCE
-                        && components.connected(&job.left, &job.right));
-                pending.push_back(if skip {
+            let result = if single_thread {
+                if skip(candidate, &mut components) {
                     None
                 } else {
-                    let (reply, result) = mpsc::channel();
-                    send.send((job, reply)).unwrap();
-                    Some(result)
-                });
-                next += 1;
-            }
-            let result = pending.pop_front().unwrap().and_then(|r| r.recv().unwrap());
+                    refine_job(candidate)
+                }
+            } else {
+                while next < total && pending.len() < lookahead {
+                    let job = usable[next];
+                    pending.push_back(if skip(job, &mut components) {
+                        None
+                    } else {
+                        let (reply, result) = mpsc::channel();
+                        send.send((job, reply)).unwrap();
+                        Some(result)
+                    });
+                    next += 1;
+                }
+                pending.pop_front().unwrap().and_then(|r| r.recv().unwrap())
+            };
             let mut stage = RefineStage::Rejected;
             if let Some(result) = result {
                 let connected = components.connected(&candidate.left, &candidate.right);
